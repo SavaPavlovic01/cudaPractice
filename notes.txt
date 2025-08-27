@@ -1,0 +1,101 @@
+1. Function Qualifiers
+
+__global__ → function runs on device (GPU), callable from host (CPU).
+
+__device__ → function runs on device, callable only from other device code.
+
+__host__ → function runs on host, callable from host (default).
+
+__shared__ → declares shared memory inside a block (fast, block-local).
+
+__constant__ → declares read-only memory cached on GPU.
+
+2. Thread Hierarchy
+
+threadIdx.{x,y,z} → index of thread in its block.
+
+blockIdx.{x,y,z} → index of block in the grid.
+
+blockDim.{x,y,z} → number of threads per block.
+
+gridDim.{x,y,z} → number of blocks per grid.
+
+👉 Global thread ID (1D):
+
+int idx = blockIdx.x * blockDim.x + threadIdx.x;
+
+
+👉 Global coordinates (2D):
+
+int x = blockIdx.x * blockDim.x + threadIdx.x;
+int y = blockIdx.y * blockDim.y + threadIdx.y;
+
+3. Kernel Launch
+kernelName<<<numBlocks, threadsPerBlock>>>(args...);
+
+
+numBlocks and threadsPerBlock can be int (1D) or dim3 (2D/3D).
+
+Example:
+
+dim3 threadsPerBlock(16, 16);
+dim3 numBlocks((width+15)/16, (height+15)/16);
+myKernel<<<numBlocks, threadsPerBlock>>>(...);
+
+4. Memory Management
+
+cudaMalloc(&ptr, size); → allocate GPU memory.
+
+cudaFree(ptr); → free GPU memory.
+
+cudaMemcpy(dst, src, size, kind);
+
+cudaMemcpyHostToDevice (CPU → GPU)
+
+cudaMemcpyDeviceToHost (GPU → CPU)
+
+cudaMemcpyDeviceToDevice (GPU → GPU).
+
+5. Synchronization
+
+cudaDeviceSynchronize(); → wait for GPU to finish.
+
+__syncthreads(); → sync all threads in a block.
+
+6. Error Handling
+
+cudaGetLastError(); → get last error (after kernel launch).
+
+cudaPeekAtLastError(); → same, but doesn’t sync.
+
+cudaDeviceReset(); → reset GPU state.
+
+👉 Pro tip: always wrap calls in a macro:
+
+#define CUDA_CHECK(x) do { \
+  cudaError_t err = x; \
+  if (err != cudaSuccess) { \
+    printf("Error %s at %s:%d\n", cudaGetErrorString(err), __FILE__, __LINE__); \
+    exit(1); \
+  } \
+} while(0)
+
+7. Performance Notes
+
+Warps = 32 threads (executed in lockstep).
+
+Threads per block → always use multiples of 32 (e.g. 128, 256, 512).
+
+Use shared memory to avoid global memory bottlenecks.
+
+Coalesce memory accesses: consecutive threads → consecutive memory.
+
+8. Debugging Tips
+
+Always cudaDeviceSynchronize() after a kernel launch while debugging.
+
+Print debug info with printf inside kernels (works, but slows execution).
+
+Start small (e.g., vector add) → scale up (2D images, etc.).
+
+This covers ~90% of what you’ll need at the beginning. Later, you can add stuff about streams, pinned memory, unified memory, atomics, texture memory once you’re comfortable.
