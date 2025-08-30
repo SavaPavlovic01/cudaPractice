@@ -13,6 +13,32 @@ __global__ void matrixMultKernel(float* a, float* b, int width, float* dest) {
     dest[index] = val;
 } 
 
+#define TILE_WIDTH 4
+// BLOCK_SIZE == TILE_WIDTH
+__global__ void matrixMultTiling(float* a, float* b, float* dest, int width) {
+    __shared__ float aShared[TILE_WIDTH][TILE_WIDTH];
+    __shared__ float bShared[TILE_WIDTH][TILE_WIDTH];
+
+    int i = blockDim.x * blockId.y + threadIdx.x;
+    int j = blockDim.x * blockId.x + threadIdx.x;
+
+    float val = 0;
+    for(int iter = 0; iter < width / TILE_WIDTH; iter++){
+        aShared[threadIdx.y][threadIdx.x] = a[i * width + iter * TILE_WIDTH + threadIdx.x];
+        bShared[threadIdx.y][threadIdx.x] = b[(iter * TILE_WIDTH + threadIdx.y) * width + j];
+
+        __synchthreads();
+
+        for(int i = 0; i < TILE_WIDTH; i++) {
+            val += aShared[threadIdx.y][i] * bShared[i][threadIdx.x];
+        }
+
+        __synchthreads();
+    }
+
+    dest[i * width + j] = val;
+}
+
 void matrixMult(float* a_h, float* b_h, float* dest_h, int width) {
 
     float* a_d, *b_d, *d_d;
