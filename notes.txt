@@ -99,3 +99,5 @@ Print debug info with printf inside kernels (works, but slows execution).
 Start small (e.g., vector add) → scale up (2D images, etc.).
 
 This covers ~90% of what you’ll need at the beginning. Later, you can add stuff about streams, pinned memory, unified memory, atomics, texture memory once you’re comfortable.
+
+thread coarsening, tiling, halo regions, Memory coalescing
