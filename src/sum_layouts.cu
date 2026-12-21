@@ -61,7 +61,7 @@ int main()
     float dst[THREADS];
     for (int i = 0; i < n; i++)
         src[i] = 1;
-    sum_bad(&src, dst, n);
+    sum_bad(&src, &dst, n);
     bool found_bad = false;
     for (int i = 0; i < THREADS; i++)
     {
