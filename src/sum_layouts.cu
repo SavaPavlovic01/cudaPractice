@@ -56,6 +56,7 @@ void sum_good(float *src, float *dst, int n)
 
 int main()
 {
+    std::cout << "starting" << std::endl;
     constexpr int n = THREADS * 1024;
     float src[n];
     float dst[THREADS];
