@@ -54,7 +54,7 @@ void sum_good(float *src, float *dst, int n)
     cudaFree(dst_kern);
 }
 
-void main()
+int main()
 {
     constexpr int n = THREADS * 1024;
     float src[n];
@@ -74,4 +74,5 @@ void main()
 
     if (!found_bad)
         std::cout << "All good" << std::endl;
+    return 0;
 }
