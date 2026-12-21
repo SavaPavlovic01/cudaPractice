@@ -4,4 +4,4 @@ ARCH = sm_75
 all: sumLayout
 
 sumLayout: src/sum_layouts.cu
-	$(NVCC) -O3 -arch=$() $< -o $@
+	$(NVCC) -O3 -arch=$(ARCH) $< -o $@
