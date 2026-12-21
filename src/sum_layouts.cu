@@ -59,8 +59,12 @@ int main()
     constexpr int n = THREADS * 1024;
     float src[n];
     float dst[THREADS];
+    std::cout << "Calling kernel" << std::endl;
     for (int i = 0; i < n; i++)
+    {
+        std::cout << "i = " << i << std::endl;
         src[i] = 1;
+    }
     std::cout << "Calling kernel" << std::endl;
     sum_bad(src, dst, n);
     std::cout << "done with kernel" << std::endl;
