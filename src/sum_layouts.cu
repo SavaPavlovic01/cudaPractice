@@ -64,7 +64,7 @@ int main()
     std::cout << "Calling kernel" << std::endl;
     sum_bad(src, dst, n);
     std::cout << "done with kernel" << std::endl;
-    std::cout << bool found_bad = false;
+    bool found_bad = false;
     for (int i = 0; i < THREADS; i++)
     {
         if (dst[i] != 1024.0)
