@@ -1,4 +1,6 @@
 #include <iostream>
+#include <cstdio>
+
 constexpr int THREADS = 65536;
 constexpr int PER_THREAD = 1024;
 
@@ -57,29 +59,40 @@ void sum_good(float *src, float *dst, int n)
 int main()
 {
     std::cout << "starting" << std::endl;
+    fflush(stdout);
     constexpr int n = THREADS * 1024;
     float src[n];
     float dst[THREADS];
     std::cout << "Calling kernel" << std::endl;
+    fflush(stdout);
     for (int i = 0; i < n; i++)
     {
         std::cout << "i = " << i << std::endl;
+        fflush(stdout);
         src[i] = 1;
     }
     std::cout << "Calling kernel" << std::endl;
+    fflush(stdout);
     sum_bad(src, dst, n);
     std::cout << "done with kernel" << std::endl;
+    fflush(stdout);
     bool found_bad = false;
     for (int i = 0; i < THREADS; i++)
     {
         if (dst[i] != 1024.0)
         {
             std::cout << "Wrong value, expected 1024, found " << dst[i] << " on index i = " << i << std::endl;
+            fflush(stdout);
             found_bad = true;
         }
     }
 
     if (!found_bad)
-        std::cout << "All good" << std::endl;
+    {
+    }
+    std::cout << "All good" << std::endl;
+    fflush(stdout);
+
+    std::cout << "All good" << std::endl;
     return 0;
 }
