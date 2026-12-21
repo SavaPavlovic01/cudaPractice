@@ -1,7 +1,7 @@
 NVCC = /usr/local/cuda/bin/nvcc
 ARCH = sm_75
 
-all: vecadd
+all: sumLayout
 
-vecadd: oldSrc/vecAdd.cu
-	$(NVCC) -O3 -arch=$(ARCH) $< -o $@
+sumLayout: src/sum_layouts.cu
+	$(NVCC) -O3 -arch=$() $< -o $@
