@@ -1,4 +1,3 @@
-%%writefile myVecAdd.cu
 #include <iostream>
 
 __global__ void vecAddKernel(float* a, float* b, float* dest, int n){
