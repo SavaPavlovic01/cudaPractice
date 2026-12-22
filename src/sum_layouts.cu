@@ -1,10 +1,11 @@
 #include <cstdio>
-#include <functional>
+#include <cstdlib>
 #include <iostream>
 
 constexpr int THREADS = 65536;
 constexpr int PER_THREAD = 1024;
 
+// Each thread reads a contiguous chunk, so neighboring threads are far apart
 __global__ void sum_badKernel(float *src, float *dst, int n) {
     int t = blockIdx.x * blockDim.x + threadIdx.x;
     if (t >= n)
@@ -14,6 +15,7 @@ __global__ void sum_badKernel(float *src, float *dst, int n) {
     }
 }
 
+// Neighboring threads read neighboring elements (coalesced)
 __global__ void sum_goodKernel(float *src, float *dst, int n) {
     int t = blockIdx.x * blockDim.x + threadIdx.x;
     if (t >= n)
@@ -23,86 +25,78 @@ __global__ void sum_goodKernel(float *src, float *dst, int n) {
     }
 }
 
-void sum_bad(float *src, float *dst, int n) {
-    float *src_kern, *dst_kern;
-    cudaMalloc(&src_kern, sizeof(float) * n * PER_THREAD);
-    cudaMalloc(&dst_kern, sizeof(float) * n);
+using Kernel = void (*)(float *, float *, int);
 
-    cudaMemcpy(src_kern, src, n * PER_THREAD * sizeof(float),
-               cudaMemcpyHostToDevice);
-
-    int threads = 256;
-    int blocks = THREADS / threads;
-    sum_badKernel<<<blocks, threads>>>(src_kern, dst_kern, n * PER_THREAD);
-
-    cudaMemcpy(dst, dst_kern, sizeof(float) * n, cudaMemcpyDeviceToHost);
-    cudaFree(src_kern);
-    cudaFree(dst_kern);
-}
-
-void sum_good(float *src, float *dst, int n) {
-    float *src_kern, *dst_kern;
-    cudaMalloc(&src_kern, sizeof(float) * n * PER_THREAD);
-    cudaMalloc(&dst_kern, sizeof(float) * n);
-
-    cudaMemcpy(src_kern, src, n * PER_THREAD * sizeof(float),
-               cudaMemcpyHostToDevice);
-
-    int threads = 256;
-    int blocks = THREADS / threads;
-    sum_goodKernel<<<blocks, threads>>>(src_kern, dst_kern, n * PER_THREAD);
-
-    cudaMemcpy(dst, dst_kern, sizeof(float) * n, cudaMemcpyDeviceToHost);
-    cudaFree(src_kern);
-    cudaFree(dst_kern);
-}
-
-float run(std::function<void(float *, float *, int)> func, bool warmup,
-          float *src, float *dst, int n) {
-    if (warmup) {
-        func(src, dst, n);
-        return -1;
-    } else {
-        cudaEvent_t start, stop;
-        cudaEventCreate(&start);
-        cudaEventCreate(&stop);
-        cudaEventRecord(start);
-        func(src, dst, n);
-        cudaEventRecord(stop);
-        cudaEventSynchronize(stop);
-        float time = 0;
-        cudaEventElapsedTime(&time, start, stop);
-        cudaEventDestroy(start);
-        cudaEventDestroy(stop);
-        return time;
+void check(cudaError_t err) {
+    if (err != cudaSuccess) {
+        std::cerr << "CUDA error: " << cudaGetErrorString(err) << std::endl;
+        std::exit(1);
     }
 }
 
-void run_sim(std::function<void(float *, float *, int)> func, float *src,
-             float *dst, int n) {
-    run(func, true, src, dst, THREADS);
+void run_sim(const char *name, Kernel kernel, float *src_kern,
+             float *dst_kern) {
+    constexpr int threads = 256;
+    constexpr int blocks = THREADS / threads;
+    constexpr int runs = 10;
+
+    cudaEvent_t start, stop;
+    check(cudaEventCreate(&start));
+    check(cudaEventCreate(&stop));
+
     float total = 0;
-    constexpr float runs = 10;
-    for (int i = 0; i < runs; i++)
-        total += run(func, false, src, dst, THREADS);
+    for (int i = -1; i < runs; i++) { // i == -1 is the warmup
+        check(cudaMemset(dst_kern, 0, sizeof(float) * THREADS));
 
-    float avg = total / runs;
+        check(cudaEventRecord(start));
+        kernel<<<blocks, threads>>>(src_kern, dst_kern, THREADS);
+        check(cudaGetLastError());
+        check(cudaEventRecord(stop));
+        check(cudaEventSynchronize(stop));
 
-    std::cout << "Total time: " << total << ", average time: " << avg
-              << ", effective bandwidth: " << 256 / avg << std::endl;
+        float time = 0;
+        check(cudaEventElapsedTime(&time, start, stop));
+        if (i >= 0)
+            total += time;
+    }
+    check(cudaEventDestroy(start));
+    check(cudaEventDestroy(stop));
+
+    // Sanity check: every output should equal PER_THREAD
+    float *dst = (float *)malloc(sizeof(float) * THREADS);
+    check(cudaMemcpy(dst, dst_kern, sizeof(float) * THREADS,
+                     cudaMemcpyDeviceToHost));
+    int wrong = 0;
+    for (int i = 0; i < THREADS; i++)
+        if (dst[i] != PER_THREAD)
+            wrong++;
+    free(dst);
+
+    float avg_ms = total / runs;
+    double bytes = double(sizeof(float)) * THREADS * PER_THREAD;
+    double gb_per_s = bytes / 1e6 / avg_ms; // MB per ms = GB per s
+
+    std::cout << name << ": average " << avg_ms << " ms, " << gb_per_s
+              << " GB/s of input, wrong outputs: " << wrong << std::endl;
 }
 
 int main() {
     constexpr int n = THREADS * PER_THREAD;
-    float *src = (float *)malloc(sizeof(float) * n);
-    float *dst = (float *)malloc(sizeof(float) * THREADS);
-    for (int i = 0; i < n; i++) {
-        src[i] = 1.0f;
-    }
-    for (int i = 0; i < THREADS; i++)
-        dst[i] = 0;
 
-    run_sim(&sum_bad, src, dst, THREADS);
-    run_sim(&sum_good, src, dst, THREADS);
+    float *src = (float *)malloc(sizeof(float) * n);
+    for (int i = 0; i < n; i++)
+        src[i] = 1.0f;
+
+    float *src_kern, *dst_kern;
+    check(cudaMalloc(&src_kern, sizeof(float) * n));
+    check(cudaMalloc(&dst_kern, sizeof(float) * THREADS));
+    check(cudaMemcpy(src_kern, src, sizeof(float) * n, cudaMemcpyHostToDevice));
+
+    run_sim("bad", sum_badKernel, src_kern, dst_kern);
+    run_sim("good", sum_goodKernel, src_kern, dst_kern);
+
+    check(cudaFree(src_kern));
+    check(cudaFree(dst_kern));
+    free(src);
     return 0;
 }
