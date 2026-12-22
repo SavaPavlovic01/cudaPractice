@@ -48,7 +48,10 @@ void sum_good(float *src, float *dst, int n) {
     cudaMemcpy(src_kern, src, n * PER_THREAD * sizeof(float),
                cudaMemcpyHostToDevice);
 
-    sum_goodKernel<<<1, n>>>(src_kern, dst_kern, n * PER_THREAD);
+    int threads = 256;
+    int blocks = THREADS / threads;
+    sum_badKernel<<<blocks, threads>>>(src_kern, dst_kern, n * PER_THREAD);
+    sum_goodKernel<<<blocks, threads>>>(src_kern, dst_kern, n * PER_THREAD);
 
     cudaMemcpy(dst, dst_kern, sizeof(float) * n, cudaMemcpyDeviceToHost);
     cudaFree(src_kern);
