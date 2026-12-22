@@ -82,7 +82,7 @@ void run_sim(std::function<void(float *, float *, int)> func, float *src,
     float total = 0;
     constexpr float runs = 10;
     for (int i = 0; i < runs; i++)
-        total += run(&sum_bad, false, src, dst, THREADS);
+        total += run(func, false, src, dst, THREADS);
 
     float avg = total / runs;
 
