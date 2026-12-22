@@ -6,8 +6,8 @@ constexpr int THREADS = 65536;
 constexpr int PER_THREAD = 1024;
 
 // Each thread reads a contiguous chunk, so neighboring threads are far apart
-__global__ void sum_badKernel(const float *src __restrict__,
-                              const float *dst __restrict__, int n) {
+__global__ void sum_badKernel(const float *__restrict__ src,
+                              const float *__restrict__ dst, int n) {
     int t = blockIdx.x * blockDim.x + threadIdx.x;
     if (t >= n)
         return;
@@ -18,8 +18,8 @@ __global__ void sum_badKernel(const float *src __restrict__,
     dst[t] = res;
 }
 
-__global__ void sum_goodKernel(const float *src __restrict__,
-                               const float *dst __restrict__, int n) {
+__global__ void sum_goodKernel(const float *__restrict__ src,
+                               const float *__restrict__ dst, int n) {
     int t = blockIdx.x * blockDim.x + threadIdx.x;
     if (t >= n)
         return;
