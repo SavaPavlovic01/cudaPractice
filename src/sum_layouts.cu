@@ -7,7 +7,7 @@ constexpr int PER_THREAD = 1024;
 
 // Each thread reads a contiguous chunk, so neighboring threads are far apart
 __global__ void sum_badKernel(const float *__restrict__ src,
-                              const float *__restrict__ dst, int n) {
+                              float *__restrict__ dst, int n) {
     int t = blockIdx.x * blockDim.x + threadIdx.x;
     if (t >= n)
         return;
@@ -19,7 +19,7 @@ __global__ void sum_badKernel(const float *__restrict__ src,
 }
 
 __global__ void sum_goodKernel(const float *__restrict__ src,
-                               const float *__restrict__ dst, int n) {
+                               float *__restrict__ dst, int n) {
     int t = blockIdx.x * blockDim.x + threadIdx.x;
     if (t >= n)
         return;
@@ -30,7 +30,7 @@ __global__ void sum_goodKernel(const float *__restrict__ src,
     dst[t] = res;
 }
 
-using Kernel = void (*)(float *, float *, int);
+using Kernel = void (*)(const float *, float *, int);
 
 void check(cudaError_t err) {
     if (err != cudaSuccess) {
