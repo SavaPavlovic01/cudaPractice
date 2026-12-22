@@ -84,8 +84,10 @@ void run_sim(std::function<void(float *, float *, int)> func, float *src,
     for (int i = 0; i < runs; i++)
         total += run(&sum_bad, false, src, dst, THREADS);
 
-    std::cout << "Total time: " << total << ", average time: " << total / runs
-              << std::endl;
+    float avg = total / runs;
+
+    std::cout << "Total time: " << total << ", average time: " << avg
+              << ", effective bandwidth: " << 256 / avg << std::endl;
 }
 
 int main() {
