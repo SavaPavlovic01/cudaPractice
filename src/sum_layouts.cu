@@ -76,6 +76,18 @@ float run(std::function<void(float *, float *, int)> func, bool warmup,
     }
 }
 
+void run_sim(std::function<void(float *, float *, int)> func, float *src,
+             float *dst, int n) {
+    run(func, true, src, dst, THREADS);
+    float total = 0;
+    constexpr float runs = 10;
+    for (int i = 0; i < runs; i++)
+        total += run(&sum_bad, false, src, dst, THREADS);
+
+    std::cout << "Total time: " << total << ", average time: " << total / runs
+              << std::endl;
+}
+
 int main() {
     constexpr int n = THREADS * PER_THREAD;
     float *src = (float *)malloc(sizeof(float) * n);
@@ -86,13 +98,7 @@ int main() {
     for (int i = 0; i < THREADS; i++)
         dst[i] = 0;
 
-    run(&sum_bad, true, src, dst, THREADS);
-    float total = 0;
-    constexpr float runs = 10;
-    for (int i = 0; i < runs; i++)
-        total += run(&sum_bad, false, src, dst, THREADS);
-
-    std::cout << "Total time: " << total << ", average time: " << total / runs
-              << std::endl;
+    run_sim(&sum_bad, src, dst, THREADS);
+    run_sim(&sum_good, src, dst, THREADS);
     return 0;
 }
