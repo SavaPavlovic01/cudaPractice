@@ -19,7 +19,7 @@ __global__ void sum_goodKernel(float *src, float *dst, int n) {
     if (t >= n)
         return;
     for (int i = 0; i < PER_THREAD; i++) {
-        dst[t] += src[i * PER_THREAD + t];
+        dst[t] += src[i * THREADS + t];
     }
 }
 
@@ -50,7 +50,6 @@ void sum_good(float *src, float *dst, int n) {
 
     int threads = 256;
     int blocks = THREADS / threads;
-    sum_badKernel<<<blocks, threads>>>(src_kern, dst_kern, n * PER_THREAD);
     sum_goodKernel<<<blocks, threads>>>(src_kern, dst_kern, n * PER_THREAD);
 
     cudaMemcpy(dst, dst_kern, sizeof(float) * n, cudaMemcpyDeviceToHost);
