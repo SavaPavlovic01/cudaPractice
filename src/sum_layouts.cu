@@ -1,4 +1,5 @@
 #include <cstdio>
+#include <functional>
 #include <iostream>
 
 constexpr int THREADS = 65536;
@@ -54,43 +55,44 @@ void sum_good(float *src, float *dst, int n) {
     cudaFree(dst_kern);
 }
 
+float run(std::function<void(float *, float *, int)> func, bool warmup,
+          float *src, float *dst, int n) {
+    if (warmup) {
+        func(src, dst, n);
+        return -1;
+    } else {
+        cudaEvent_t start, stop;
+        cudaEventCreate(&start);
+        cudaEventCreate(&stop);
+        cudaEventRecord(start);
+        func(src, dst, n);
+        cudaEventRecord(stop);
+        cudaEventSynchronize(stop);
+        float time = 0;
+        cudaEventElapsedTime(&time, start, stop);
+        cudaEventDestroy(start);
+        cudaEventDestroy(stop);
+        return time;
+    }
+}
+
 int main() {
-    std::cout << "starting" << std::endl;
     constexpr int n = THREADS * PER_THREAD;
     float *src = (float *)malloc(sizeof(float) * n);
     float *dst = (float *)malloc(sizeof(float) * THREADS);
-    std::cout << "Calling kernel" << std::endl;
     for (int i = 0; i < n; i++) {
         src[i] = 1.0f;
     }
     for (int i = 0; i < THREADS; i++)
         dst[i] = 0;
 
-    cudaEvent_t start, stop;
-    cudaEventCreate(&start);
-    cudaEventCreate(&stop);
-    std::cout << "Calling kernel" << std::endl;
-    cudaEventRecord(start);
-    sum_bad(src, dst, THREADS);
-    cudaEventRecord(stop);
-    float time = 0;
-    cudaEventSynchronize(stop);
-    cudaEventElapsedTime(&time, start, stop);
-    cudaEventDestroy(start);
-    cudaEventDestroy(stop);
-    std::cout << "done with kernel, elsapsed time " << time << std::endl;
-    bool found_bad = false;
-    for (int i = 0; i < THREADS; i++) {
-        if (dst[i] != 1024.0) {
-            std::cout << "Wrong value, expected 1024, found " << dst[i]
-                      << " on index i = " << i << std::endl;
-            found_bad = true;
-        }
-    }
+    run(&sum_bad, true, src, dst, THREADS);
+    float total = 0;
+    constexpr float runs = 10;
+    for (int i = 0; i < runs; i++)
+        total += run(&sum_bad, false, src, dst, THREADS);
 
-    if (!found_bad) {
-        std::cout << "All good" << std::endl;
-    }
-
+    std::cout << "Total time: " << total << ", average time: " << total / runs
+              << std::endl;
     return 0;
 }
