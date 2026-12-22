@@ -6,7 +6,7 @@ constexpr int PER_THREAD = 1024;
 
 __global__ void sum_badKernel(float *src, float *dst, int n)
 {
-    int t = threadIdx.x;
+    int t = blockIdx.x * blockDim.x + threadIdx.x;
     if (t >= n)
         return;
     for (int i = 0; i < PER_THREAD; i++)
@@ -17,7 +17,7 @@ __global__ void sum_badKernel(float *src, float *dst, int n)
 
 __global__ void sum_goodKernel(float *src, float *dst, int n)
 {
-    int t = threadIdx.x;
+    int t = blockIdx.x * blockDim.x + threadIdx.x;
     if (t >= n)
         return;
     for (int i = 0; i < PER_THREAD; i++)
@@ -34,14 +34,16 @@ void sum_bad(float *src, float *dst, int n)
 
     cudaMemcpy(src_kern, src, n * PER_THREAD * sizeof(float), cudaMemcpyHostToDevice);
 
-    sum_badKernel<<<1, n>>>(src_kern, dst_kern, n * PER_THREAD);
+    int threads = 256;
+    int blocks = THREADS / threads;
+    sum_badKernel<<<blocks, threads>>>(src_kern, dst_kern, n * PER_THREAD);
 
     cudaMemcpy(dst, dst_kern, sizeof(float) * n, cudaMemcpyDeviceToHost);
     cudaFree(src_kern);
     cudaFree(dst_kern);
 }
 
-void sum_bad(float *src, float *dst, int n)
+void sum_good(float *src, float *dst, int n)
 {
     float *src_kern, *dst_kern;
     cudaMalloc(&src_kern, sizeof(float) * n * PER_THREAD);
@@ -60,14 +62,15 @@ int main()
 {
     std::cout << "starting" << std::endl;
     constexpr int n = THREADS * PER_THREAD;
-    float *src = malloc(sizeof(float) * n);
-    float *dst = malloc(sizeof(float) * THREADS);
+    float *src = (float *)malloc(sizeof(float) * n);
+    float *dst = (float *)malloc(sizeof(float) * THREADS);
     std::cout << "Calling kernel" << std::endl;
     for (int i = 0; i < n; i++)
     {
-        std::cout << "i = " << i << std::endl;
         src[i] = 1.0f;
     }
+    for (int i = 0; i < THREADS; i++)
+        dst[i] = 0;
     std::cout << "Calling kernel" << std::endl;
     sum_bad(src, dst, THREADS);
     std::cout << "done with kernel" << std::endl;

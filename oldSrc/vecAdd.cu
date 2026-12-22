@@ -1,41 +1,93 @@
 #include <iostream>
+#include <cstdio>
 
-__global__ void vecAddKernel(float* a, float* b, float* dest, int n){
-    int index = blockDim.x * blockIdx.x + threadIdx.x;
-    if( index < n) {
-        dest[index] = a[index] + b[index];
+constexpr int THREADS = 65536;
+constexpr int PER_THREAD = 1024;
+
+__global__ void sum_badKernel(float *src, float *dst, int n)
+{
+    int t = blockIdx.x * blockDim.x + threadIdx.x;
+    if (t >= n)
+        return;
+    for (int i = 0; i < PER_THREAD; i++)
+    {
+        dst[t] += src[t * PER_THREAD + i];
     }
 }
 
-void vecAdd(float* a_h, float* b_h, float* dest_h, int n) {
-    float* a_d, *b_d, *dest_d;
-    cudaMalloc(&a_d,  n * sizeof(float));
-    cudaMalloc(&b_d,  n * sizeof(float));
-    cudaMalloc(&dest_d,  n * sizeof(float));
-    
-    cudaMemcpy(a_d, a_h, n* sizeof(float), cudaMemcpyHostToDevice);
-    cudaMemcpy(b_d, b_h, n* sizeof(float), cudaMemcpyHostToDevice);
-    vecAddKernel<<<ceil(n / 256.0), 256.0>>>(a_d, b_d, dest_d, n);
-
-    cudaMemcpy(dest_h, dest_d, n * sizeof(float), cudaMemcpyDeviceToHost);
-
-    cudaFree(a_d);
-    cudaFree(b_d);
-    cudaFree(dest_d);
+__global__ void sum_goodKernel(float *src, float *dst, int n)
+{
+    int t = threadIdx.x;
+    if (t >= n)
+        return;
+    for (int i = 0; i < PER_THREAD; i++)
+    {
+        dst[t] += src[i * PER_THREAD + t];
+    }
 }
 
-int main() {
-    float a[256];
-    float b[256];
-    float dest[256];
+void sum_bad(float *src, float *dst, int n)
+{
+    float *src_kern, *dst_kern;
+    cudaMalloc(&src_kern, sizeof(float) * n * PER_THREAD);
+    cudaMalloc(&dst_kern, sizeof(float) * n);
 
-    for(int i = 0; i < 256; i++){
-        a[i] = i;
-        b[i] = i * 2;
+    cudaMemcpy(src_kern, src, n * PER_THREAD * sizeof(float), cudaMemcpyHostToDevice);
+
+    int threads = 256;
+    int blocks = THREADS / threads;
+    sum_badKernel<<<blocks, threads>>>(src_kern, dst_kern, n * PER_THREAD);
+
+    cudaMemcpy(dst, dst_kern, sizeof(float) * n, cudaMemcpyDeviceToHost);
+    cudaFree(src_kern);
+    cudaFree(dst_kern);
+}
+
+void sum_good(float *src, float *dst, int n)
+{
+    float *src_kern, *dst_kern;
+    cudaMalloc(&src_kern, sizeof(float) * n * PER_THREAD);
+    cudaMalloc(&dst_kern, sizeof(float) * n);
+
+    cudaMemcpy(src_kern, src, n * PER_THREAD * sizeof(float), cudaMemcpyHostToDevice);
+
+    sum_goodKernel<<<1, n>>>(src_kern, dst_kern, n * PER_THREAD);
+
+    cudaMemcpy(dst, dst_kern, sizeof(float) * n, cudaMemcpyDeviceToHost);
+    cudaFree(src_kern);
+    cudaFree(dst_kern);
+}
+
+int main()
+{
+    std::cout << "starting" << std::endl;
+    constexpr int n = THREADS * PER_THREAD;
+    float *src = (float *)malloc(sizeof(float) * n);
+    float *dst = (float *)malloc(sizeof(float) * THREADS);
+    std::cout << "Calling kernel" << std::endl;
+    for (int i = 0; i < n; i++)
+    {
+        src[i] = 1.0f;
+    }
+    for (int i = 0; i < THREADS; i++)
+        dst[i] = 0;
+    std::cout << "Calling kernel" << std::endl;
+    sum_bad(src, dst, THREADS);
+    std::cout << "done with kernel" << std::endl;
+    bool found_bad = false;
+    for (int i = 0; i < THREADS; i++)
+    {
+        if (dst[i] != 1024.0)
+        {
+            std::cout << "Wrong value, expected 1024, found " << dst[i] << " on index i = " << i << std::endl;
+            found_bad = true;
+        }
     }
 
-    vecAdd(a, b, dest, 256);
-    for(int i = 0; i < 256; i++) {
-        std::cout<<dest[i]<<std::endl;
+    if (!found_bad)
+    {
+        std::cout << "All good" << std::endl;
     }
+
+    return 0;
 }
